@@ -8,3 +8,5 @@
 *.sln
 *.blend1
 .vs/
+Tests/bin/
+Tests/obj/
