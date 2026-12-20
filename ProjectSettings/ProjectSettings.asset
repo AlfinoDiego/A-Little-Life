@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 27
+  productGUID: 76c91a6bb5724b149513f015d3f280db
+  companyName: Studio Senja
+  productName: A Little Life
+  defaultScreenOrientation: 3
+  m_ActiveColorSpace: 1
+  defaultScreenWidth: 1440
+  defaultScreenHeight: 810
+  applicationIdentifier:
+    Standalone: id.studiosenja.alittlelife
+    Android: id.studiosenja.alittlelife
+    iPhone: id.studiosenja.alittlelife
+  AndroidMinSdkVersion: 26
+  AndroidTargetSdkVersion: 0
+  AndroidTargetArchitectures: 2
+  scriptingBackend:
+    Android: 1
+  activeInputHandler: 0
+  bundleVersion: 0.1.0
+  AndroidBundleVersionCode: 1
+  usePlayerLog: 1
+  allowUnsafeCode: 0
