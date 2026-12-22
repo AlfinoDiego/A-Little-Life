@@ -9,13 +9,19 @@ using System.IO;
 
 namespace Senja {
 public class AudioSetup : AssetPostprocessor {
+    void OnPreprocessTexture(){
+        if(assetPath!="Assets/Resources/Surfaces.png")return;
+        var texture=(TextureImporter)assetImporter;
+        texture.sRGBTexture=false;texture.mipmapEnabled=true;texture.wrapMode=TextureWrapMode.Repeat;
+        texture.filterMode=FilterMode.Trilinear;texture.anisoLevel=4;
+    }
     void OnPreprocessAudio(){
         if(!assetPath.StartsWith("Assets/Resources/Audio/"))return;
         var imp=(AudioImporter)assetImporter;
         bool song=new FileInfo(assetPath).Length>500000;
         var cfg=imp.defaultSampleSettings;
         cfg.loadType=song?AudioClipLoadType.Streaming:AudioClipLoadType.DecompressOnLoad;
-        cfg.compressionFormat=song?AudioCompressionFormat.Vorbis:AudioCompressionFormat.PCM;
+        cfg.compressionFormat=AudioCompressionFormat.PCM;
         cfg.quality=.66f;imp.defaultSampleSettings=cfg;
     }
 }
@@ -63,9 +69,22 @@ public class AudioSetup : AssetPostprocessor {
     static void Build(BuildTarget target,string path){
         if(EditorUserBuildSettings.activeBuildTarget!=target)throw new Exception("Pilih Switch Platform ke "+target+" di File > Build Profiles terlebih dahulu.");
         Prepare();Directory.CreateDirectory("Builds");
-        if(target==BuildTarget.Android)EditorUserBuildSettings.buildAppBundle=false;
+        if(target==BuildTarget.Android){
+            EditorUserBuildSettings.buildAppBundle=false;
+            PlayerSettings.bundleVersion="0.4.0";
+            PlayerSettings.Android.bundleVersionCode=4;
+            PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
+        }
         var report=BuildPipeline.BuildPlayer(new[]{scene},path,target,BuildOptions.None);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Build gagal. Periksa Console Unity.");
+        if(target==BuildTarget.Android){
+            long bytes=new FileInfo(path).Length;
+            Debug.Log("Android APK • "+(bytes/1000000.0).ToString("F2")+" MB");
+            if(bytes<200000000||bytes>400000000)Debug.LogWarning("Ukuran di luar rentang 200–400 MB. Cek impor audio dan Build Report.");
+        }
         Debug.Log("Selesai di "+path);
     }
 }

@@ -19,6 +19,18 @@ public partial class CityGame {
     void Phone(){
         Sheet("Ponsel  /  "+s.player);
         Txt("Hari "+s.day+"   •   "+s.Clock+"   •   Rp "+s.money+"k",20,mint);
+        if(s.indoors)Btn("Keluar ke jalan",()=>{world.Leave();Hud();});
+        Btn("Tas • "+s.snacks+" porsi",Eat);
+        if(s.stolen>0&&s.reported!=s.lastRisk&&s.day-s.lastRisk<=1)
+            Btn("Laporkan pencurian • 40 menit",()=>{if(s.Report())Done(s.news[0]);});
+        Btn("Prakiraan dan jadwal",()=>{
+            Sheet("Hari "+s.day,Phone);
+            Txt(s.Sky+" • "+Seasons[s.Season]+" • "+s.Clock);
+            Txt(s.Available?"Shift tersedia hingga pukul 16.00.":s.lastShift==s.day?"Shift hari ini selesai.":"Jam kerja Senin sampai Jumat, mulai 06.00–16.00.");
+            Txt("Festival • "+Festivals[s.Season]+" di "+Places[Venue[s.Season]]+" pada hari "+(s.day+(7-s.day%7)%7));
+            Txt("Sewa berikut • "+s.Due+"k pada hari "+(s.day+30-(s.day-1)%30));
+        });
+        Btn("Kenangan",()=>{Sheet("Kenangan",Phone);if(s.memories.Count==0)Txt("Mulai dengan pekerjaan pertamamu.");foreach(var t in s.memories)Txt(t);});
         Btn("Karier & proyek",Careers,true);Btn("Pesan  /  Warga",People);Btn("Bank",Bank);Btn("Belanja & dekorasi",Shop);
         Btn("Kalender",Calendar);Btn("Kabar kota",NewsPage);Btn("Jejaring sosial",Feed);Btn("Hewan",Pets);
         Btn("Peta Sudirman",Map);Btn("Radio & pengaturan",()=>Options(Phone));Btn("Cara bermain",()=>Help(Phone));
@@ -29,12 +41,14 @@ public partial class CityGame {
         Txt("Geser kiri bawah untuk berjalan. Usap sisi kanan untuk memutar kamera. Tekan Lari untuk mengubah kecepatan.");
         Txt("Keyboard   /   WASD bergerak, Shift lari, panah kiri dan kanan memutar kamera. E berinteraksi, M peta, P ponsel.");
         Txt("Cari Kopi Riviera dengan mengikuti panah di kiri atas. Coba pesanan barista. Pulang ke Kos Sari untuk beristirahat.");
-        Txt("Satu detik berjalan sama dengan satu menit kota. Aktivitas juga memakai waktu. Menu menjeda jam. Progres disimpan lokal.");
-        Txt("1k = Rp 1.000. Sewa, listrik dan internet dipotong dari tunai tiap tiga hari. Sisakan dana untuk tagihan.");
+        Txt("Satu hari berlangsung 12 menit nyata. Aktivitas juga memakai waktu. Menu menjeda jam. Progres disimpan lokal.");
+        Txt("1k = Rp 1.000. Sewa, listrik dan internet dipotong tiap 30 hari dari tunai lalu tabungan. Sisakan dana untuk tagihan.");
         Txt("Setiap musim berlangsung tujuh hari. Mulai hari ke-15, tutup cerita lewat Kalender jika kamu siap.");
     }
     void Options(Action back){
         Sheet("Pengaturan",back);
+        Btn(s.firstPerson?"Kamera • Orang pertama":"Kamera • Orang ketiga",()=>{s.firstPerson=!s.firstPerson;Save();Options(back);});
+        Btn("Sensitivitas • "+s.sensitivity.ToString("0.00"),()=>{s.sensitivity=s.sensitivity>=2?.5f:s.sensitivity+.25f;Save();Options(back);});
         Btn("Grafis   /   "+new[]{"Rendah","Sedang","Tinggi"}[s.quality],()=>{s.quality=(s.quality+1)%3;Sync();Options(back);});
         Btn("Musik   /   "+Mathf.RoundToInt(100*s.music)+"%",()=>{s.music=s.music>=.99f?0:Mathf.Min(1,s.music+.2f);Sync();Options(back);});
         Btn("Efek   /   "+Mathf.RoundToInt(100*s.sound)+"%",()=>{s.sound=s.sound>=.99f?0:Mathf.Min(1,s.sound+.2f);Sync();Options(back);});
@@ -51,63 +65,64 @@ public partial class CityGame {
             var line=Panel(content,slate);line.style.height=12;line.style.marginBottom=18;
             var fill=Panel(line,i==1?"F79D84":mint);fill.style.width=Length.Percent(s.needs[i]);fill.style.height=12;
         }
+        Txt("Kenyang "+s.hunger+"   •   Hidrasi "+s.thirst);
         Txt("Reputasi kerja "+s.rep+"   •   Warga "+s.goodwill);
-        Btn("Arah pulang",()=>Route(10+s.home),true);
+        Btn("Arah pulang",()=>Route(s.HomeId),true);
     }
-    void Route(int k){target=k;Hud();Toast("Tujuan  /  "+Places[k]);}
+    void Route(int k){if(s.indoors)world.Leave();target=k;Hud();Toast("Tujuan  /  "+Places[k]);}
     void Map(){
         Sheet("Peta Sudirman");
-        Txt("Pilih lokasi untuk mengikuti penunjuk arah. Utara menuju pelabuhan.",19,muted);
+        Txt("Pilih lokasi untuk mengikuti penunjuk arah. Laut berada di selatan.",19,muted);
         var map=Panel(page,"171B32EB");Pos(map,-50,35,450,650);
-        var road=Panel(map,"525778");Pos(road,160,64,96,550);
-        Pos(Txt("U    ↑    Laut",18,mint,map),170,12,220,36);
+        var road=Panel(map,"525778");Pos(road,12,343,424,42);
+        Pos(Txt("U    ↑    Utara",18,mint,map),170,12,220,36);
         foreach(int i in Enumerable.Range(0,Places.Length).OrderBy(k=>(World.Spot[k]-new Vector3(s.x,0,s.z)).sqrMagnitude)){
             int k=i;var p=World.Spot[i];
             Btn((i+1)+".  "+Places[i]+"   /   "+Mathf.RoundToInt((p-new Vector3(s.x,0,s.z)).magnitude)+" m",()=>Route(k),i==target);
             var pin=Btn((i+1).ToString(),()=>Route(k),i==target,map);pin.style.minHeight=39;pin.style.fontSize=16;Pad(pin,0);
-            Pos(pin,184+p.x*11,310-p.z*7,46,39);
+            Pos(pin,198+p.x*3.52f,344-p.z*5.6f,46,39);
         }
-        var dot=Panel(map,"FFC374");Pos(dot,199+s.x*11,320-s.z*7,18,18);dot.pickingMode=PickingMode.Ignore;
+        var dot=Panel(map,"FFC374");Pos(dot,213+s.x*3.52f,354-s.z*5.6f,18,18);dot.pickingMode=PickingMode.Ignore;
         Pos(Txt("Kuning   /   posisimu",17,"FFC374",map),42,-16,310,30);
     }
     void Act(){
-        if(s.indoors){Home();return;}
+        if(s.indoors){if(world.shop<0)Home();else Counter();return;}
         if(world.rooftop){Rooftop();return;}
         if(closest<0&&npc>=0){Talk(npc,true);return;}
         if(closest<0){Sheet("Di jalan");Btn("Pilih tujuan",Map,true);Btn("Foto kota",Photo);Do("Nikmati suasana",0,15,()=>s.Change(3,-5,4));return;}
-        int k=closest;
+        int k=closest;if(World.Store(k)){world.Enter(k);Hud();Toast("Dekati meja layanan atau tempat duduk.");return;}
         Sheet(Places[k]);
         if(npc>=0)Btn("Sapa "+s.people[npc].name,()=>Talk(npc,true));
         if(s.day%7==0&&k==Venue[s.Season]&&s.eventDay!=s.day)
             Do(Festivals[s.Season],0,90,()=>{s.eventDay=s.day;s.goodwill=Cap(s.goodwill+12);s.Change(22,-16,-4,0,28);s.News(s.player+" hadir di festival.");});
-        if(k>=10&&k<=13){
-            int h=k-10;
-            Txt("Sewa "+Rent[h]+"k + utilitas 25k per tiga hari.");
+        if(k>=10&&k<=13||k==21){
+            int h=k==21?4:k-10;
+            Txt("Sewa "+Rent[h]+"k + utilitas 180k per 30 hari.");
             if(s.home==h)Btn("Masuk ke rumah",()=>{s.indoors=true;world.Room();Hud();},true);
-            else if(h>1&&!s.vip)Txt("Aktifkan VIP lokal gratis di menu Belanja.",20,mint);
+            else if((h==2||h==3)&&!s.vip)Txt("Aktifkan VIP lokal gratis di menu Belanja.",20,mint);
             else Btn("Pindah   /   "+Purchase[h]+"k",()=>{
                 if(!s.Pay(Purchase[h])){Toast("Dana pindah belum cukup.");return;}
-                s.home=h;s.indoors=true;world.Room();Done("Selamat datang di rumah baru.");
+                s.home=h;s.Remember("Pindah ke "+Places[k]);s.indoors=true;world.Room();Done("Selamat datang di rumah baru.");
             });
         }
-        for(int i=0;i<Jobs.Length;i++)if(Office[i]==k){int job=i;Btn("Kerja   /   "+Jobs[job],()=>Job(job),true);}
         switch(k){
-            case 0:case 1:case 18:
-                Do(new[]{"Roti hangat","Kopi susu","Makan malam"}[k==18?2:k],k==18?23:12,30,()=>s.Change(9,-9,22,8,4));break;
-            case 2:Do("Beli bekal",9,10,()=>s.Change(3,0,12,4));Btn("Katalog",Shop);break;
-            case 3:Do("Baca buku",0,45,()=>s.Change(10,-15,5));break;
-            case 4:Do("Bantu merangkai bunga",0,50,()=>{s.money+=24;s.goodwill=Cap(s.goodwill+6);s.Change(6,-4,-7,0,10);});break;
-            case 5:case 6:Btn("Ubah gaya",()=>Customize(false),true);break;
             case 8:Do("Joging",0,35,()=>s.Change(6,-13,-8,19,0,-12));Btn("Adopsi hewan",Pets);
                 Do("Relawan taman",0,60,()=>{s.goodwill=Cap(s.goodwill+9);s.Change(8,-4,-7,0,17);});if(s.Season==0)Card(0);break;
             case 9:case 16:
-                Do("Duduk di bangku",0,35,()=>{world.sitting=true;world.hero.root.position=k==9?new Vector3(1,0,37.98f):World.Spot[16];world.hero.root.rotation=Quaternion.Euler(0,k==9?0:90,0);s.Change(12,-18,17);});
+                if(k==16)foreach(int i in new[]{0,7,9,12,19,21}){
+                    int dest=i;
+                    Do("Naik bus • "+Places[i],5,20,()=>{
+                        Vector3 arrival=World.Spot[dest];
+                        s.x=arrival.x;s.z=arrival.z;world.hero.root.position=arrival;target=dest;
+                    });
+                }
+                Do("Duduk di bangku",0,35,()=>{world.sitting=true;world.hero.root.position=World.Spot[k];world.hero.root.rotation=Quaternion.Euler(0,0,0);s.Change(12,-18,17);});
                 if(k==9&&s.minute>=990&&s.minute<1140)Card(1);
                 break;
             case 14:Btn("Naik ke atap",()=>{world.rooftop=true;world.hero.root.position=world.roof.position;s.yaw=0;Hud();},true);break;
             case 15:if(s.weather==1)Card(2);Do("Mencari sudut tenang",0,25,()=>s.Change(5,-14));break;
         }
-        if(k==0||k==1||k==8||k==9)Btn("Buat janji bertemu",Invite);
+        if(k==8||k==9)Btn("Buat janji bertemu",Invite);
         Btn("Ambil foto",Photo);
     }
     void Invite(){
@@ -135,11 +150,14 @@ public partial class CityGame {
         if((s.cards&(1<<k))==0)Btn("Ambil kartu pos tersembunyi",()=>{s.cards|=1<<k;s.Change(15,-8);Done("Kartu pos tersimpan di Kalender.");},true);
     }
     void Home(){
-        Sheet(Places[s.home+10]);
-        Btn("Keluar ke jalan",()=>{s.indoors=false;var pos=World.Spot[10+s.home];s.x=pos.x;s.z=pos.z;world.Room();Hud();},true);
-        Do("Tidur delapan jam",0,480,()=>s.Change(7,-38,100,22,0,-5));
+        Sheet(Places[s.HomeId]);
+        Btn("Keluar ke jalan",()=>{world.Leave();Hud();},true);
+        if(s.home==2||s.home==4)Btn("Lift • Lantai "+s.floor,()=>{Sheet("Lift",Home);for(int i=3;i<=12;i++){
+            int n=i;Btn("Lantai "+n,()=>{s.floor=n;world.Room();Done("Lantai "+n);},s.floor==i);
+        }});
+        Btn(s.locked?"Pintu terkunci • buka":"Pintu terbuka • kunci",()=>{s.locked=!s.locked;Save();Home();});Do("Tidur delapan jam",0,480,()=>s.Change(7,-38,100,22,0,-5));
         Do("Mandi",0,20,()=>s.Change(6,-9,4,4,0,100));
-        Do("Masak",7,40,()=>s.Change(9,-8,31,9));
+        Do("Masak",16,40,()=>{s.hunger=Cap(s.hunger+58);s.Change(9,-8,31,9);});Do("Minum air",0,3,()=>s.thirst=100);
         if(s.furniture[2]!=0)Do("Bersantai di sofa",0,50,()=>s.Change(8,-12,25));
         if(s.furniture[4]!=0)Do("Baca koleksi buku",0,30,()=>s.Change(7,-15));
         Btn("Dekorasi rumah",Shop);Btn("Hewan",Pets);Btn("Ganti pakaian",()=>Customize(false));
@@ -163,19 +181,26 @@ public partial class CityGame {
                 int pos=row*4+col,other=Array.IndexOf(s.furniture,pos);
                 var b=Btn(other<0?pos.ToString():Items[other],()=>{
                     if(other>=0){Toast("Posisi sudah terisi.");return;}
+                    int old=s.furniture[k];float x=s.dx[k],z=s.dz[k];s.furniture[k]=pos;s.dx[k]=s.dz[k]=0;
+                    if(!world.CanPlace(k,world.PlaceAt(k))||!owned&&s.money<Costs[k]){
+                        s.furniture[k]=old;s.dx[k]=x;s.dz[k]=z;Toast(s.money<Costs[k]&&!owned?"Dana belum cukup.":"Terhalang. Pilih titik lain.");return;
+                    }
                     if(!owned&&!s.Pay(Costs[k])){Toast("Saldo belum cukup.");return;}
-                    s.furniture[k]=pos;world.Room();s.Change(4,-3);Done("Perabot ditata.",Shop);
+                    s.furniture[k]=pos;if(s.indoors&&world.shop<0)world.Room();s.Change(4,-3);Done("Perabot ditata.",Shop);
                 },other==k,line);b.style.width=113;b.style.fontSize=16;
             }
         }
-        if(owned&&k>0)Btn("Jual   /   "+Costs[k]/2+"k",()=>{s.money+=Costs[k]/2;s.furniture[k]=0;world.Room();Done("Barang terjual.",Shop);});
+        if(owned&&s.indoors&&world.shop<0)Btn("Atur posisi dan putar",()=>StartPlacement(k),true);
+        if(owned&&k>0)Btn("Jual   /   "+Costs[k]/2+"k",()=>{s.money+=Costs[k]/2;s.furniture[k]=0;s.turn[k]=0;s.dx[k]=s.dz[k]=0;if(s.indoors&&world.shop<0)world.Room();Done("Barang terjual.",Shop);});
     }
     void Bank(){
         Sheet("Bank Sudirman",Phone);
         Txt("Tunai "+s.money+"k   •   Tabungan "+s.bank+"k\nUtang "+s.debt+"k   •   Tunggakan "+s.arrears+"k\nSkor kredit "+s.credit);
-        Txt("Tagihan berikut "+s.Due+"k pada hari "+(s.day+3-(s.day-1)%3)+". Bunga pinjaman 2% per hari dibulatkan ke atas. Denda tunggakan 10k setiap tagihan.",19,muted);
-        Btn("Tabung 50k",()=>{if(s.Pay(50))s.bank+=50;Bank();});
-        Btn("Tarik hingga 50k",()=>{int n=Math.Min(s.bank,50);s.money+=n;s.bank-=n;Bank();});
+        Txt("Tagihan berikut "+s.Due+"k pada hari "+(s.day+30-(s.day-1)%30)+". Bunga pinjaman 2% per hari dibulatkan ke atas. Denda tunggakan 10k setiap tagihan.",19,muted);
+        Btn("Sisakan 85k tunai",()=>{int n=Math.Max(0,s.money-85);s.bank+=n;s.money-=n;Done("Setor "+n+"k",Bank);});
+        Btn("Tarik semua",()=>{s.money+=s.bank;s.bank=0;Done("Penarikan selesai",Bank);});
+        Btn("Tabung 50k",()=>{if(s.Pay(50))s.bank+=50;Save();Bank();});
+        Btn("Tarik hingga 50k",()=>{int n=Math.Min(s.bank,50);s.money+=n;s.bank-=n;Save();Bank();});
         Btn("Pinjam 100k",()=>{if(s.credit<25||s.debt>=500){Toast("Kredit belum memenuhi syarat.");return;}s.debt+=100;s.money+=100;Done("Pinjaman diterima.",Bank);});
         Btn("Bayar hingga 100k",()=>{
             int cash=Math.Min(s.money,100),paid=Math.Min(cash,s.arrears);s.arrears-=paid;
@@ -228,7 +253,7 @@ public partial class CityGame {
     }
     void Feed(){
         Sheet("Jejaring sosial",Phone);
-        Btn("Bagikan cerita hari ini",()=>{s.posts++;s.feed.Insert(0,"H"+s.day+"   "+s.player+"  /  "+s.Sky+" di "+(s.indoors?Places[10+s.home]:Places[closest<0?1:closest])+"   •   "+(s.Friends+s.Rand(8))+" suka");if(s.feed.Count>12)s.feed.RemoveAt(12);s.Time(10);s.Change(4,0,0,0,6);Done("Cerita dibagikan di dalam game.",Feed);});
+        Btn("Bagikan cerita hari ini",()=>{s.posts++;s.feed.Insert(0,"H"+s.day+"   "+s.player+"  /  "+s.Sky+" di "+(s.indoors?Places[s.HomeId]:Places[closest<0?1:closest])+"   •   "+(s.Friends+s.Rand(8))+" suka");if(s.feed.Count>12)s.feed.RemoveAt(12);s.Time(10);s.Change(4,0,0,0,6);Done("Cerita dibagikan di dalam game.",Feed);});
         foreach(var n in s.feed)Txt(n,20);foreach(var n in s.news.Take(4))Txt(n,18,muted);
     }
     void Calendar(){

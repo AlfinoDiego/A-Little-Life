@@ -9,8 +9,8 @@ public partial class CityGame {
         Sheet("Karier & proyek",Phone);
         Txt("Reputasi "+s.rep+"   /   Energi "+s.needs[2]+"   /   Peringatan "+s.warnings+" dari 3",19,mint);
         if(s.hired>=0)Txt("Kontrak aktif   •   "+Jobs[s.hired]);
-        Do("Kerja harian   /   +40k",0,120,()=>{
-            s.Change(0,5,-9,0,6,-5);s.money+=40;s.rep=Cap(s.rep+12);s.goodwill=Cap(s.goodwill+4);s.fired=-1;s.gigs++;
+        if(s.Available)Btn("Kerja harian • 8 jam • +95k",()=>{
+            if(s.Daily(s.day))Done("Shift selesai • 95k");else Toast("Butuh 23 energi.");
         });
         for(int i=0;i<Jobs.Length;i++){int k=i;Btn(Jobs[i]+"   /   "+Ranks[s.Level(i)],()=>Job(k),s.hired==i);}
         if(s.business>=0)Txt("Usahamu   /   "+Jobs[s.business]+". Pendapatan dihitung setiap tengah malam.");
@@ -18,24 +18,35 @@ public partial class CityGame {
     void Job(int j){
         Sheet(Jobs[j],Careers);
         Txt(Ranks[s.Level(j)]+"   /   "+s.skill[j]+" sukses   •   Energi "+s.needs[2],19,mint);
-        Txt("Shift 4 jam di "+Places[Office[j]]+". Proyek lepas 2,5 jam bisa diambil di mana saja. Kerja memakai 23 energi.",19,muted);
-        bool onsite=!s.indoors&&!world.rooftop&&Vector3.Distance(World.Spot[Office[j]],world.hero.root.position)<3.45f;
+        Txt("Shift 8 jam • Senin–Jumat, mulai 06.00–16.00 di "+Places[Office[j]]+". Proyek lepas 2 jam bisa diambil di mana saja. Kerja memakai 23 energi.",19,muted);
+        bool onsite=world.shop==Office[j]||!s.indoors&&!world.rooftop&&Vector3.Distance(World.Spot[Office[j]],world.hero.root.position)<3.45f;
         if(!onsite)Btn("Arah ke "+Places[Office[j]],()=>Route(Office[j]));
         if(s.prep[j]==0)Do("Latihan persiapan",0,40,()=>{s.prep[j]=1;s.Change(0,-4,-3);},()=>Job(j));
         if(s.hired!=j){
             Btn("Lamar & ganti kontrak",()=>{
                 if(s.rep<30||s.fired==j){Toast("Pulihkan reputasi lewat kerja harian.");return;}
-                s.hired=j;s.warnings=0;Done("Kontrak disetujui.",()=>Job(j));
+                if(s.interview[j]==s.day){Toast("Coba lagi besok.");return;}
+                if(j>=2&&s.skill[j]<2){Toast("Selesaikan dua proyek lepas untuk portofolio.");return;}
+                Sheet("Wawancara • "+Jobs[j],()=>Job(j));
+                Txt("Pelanggan menolak hasil yang kamu serahkan. Apa langkah pertamamu?");
+                void Answer(bool ok){
+                    s.interview[j]=s.day;s.Time(35);
+                    if(!ok){s.rep=Cap(s.rep-2);Done("Lamaran ditolak. Coba besok.",Careers,false);return;}
+                    s.hired=j;s.warnings=0;s.Remember("Kontrak baru • "+Jobs[j]);Done("Kontrak disetujui.",()=>Job(j));
+                }
+                Btn("Selesaikan pesanan lain tanpa memberi kabar",()=>Answer(false));
+                Btn("Periksa permintaan bersama pelanggan",()=>Answer(true));
+                Btn("Kerjakan ulang tanpa mengecek masalahnya",()=>Answer(false));
             });
-        }else if(onsite)Modes(j,false);
+        }else if(onsite&&s.Available)Modes(j,false);else if(!s.Available)Txt("Satu shift per hari kerja. Proyek lepas tersedia.");
         if(s.rep>=20)Modes(j,true);else Txt("Klien baru tersedia mulai reputasi 20.");
-        if(s.business<0&&s.Level(j)>=2)Btn("Buka usaha   /   460k",()=>{
-            if(!s.Pay(460)){Toast("Perlu 460k.");return;}s.business=j;Done("Usaha dibuka. Laba dan rugi masuk Kabar kota.");
+        if(s.business<0&&s.Level(j)>=2)Btn("Buka usaha   /   7800k",()=>{
+            if(!s.Pay(7800)){Toast("Perlu 7800k.");return;}s.business=j;Done("Usaha dibuka. Laba dan rugi masuk Kabar kota.");
         });
     }
     void Modes(int j,bool freelance){
         int chance=s.Chance(j,freelance);string job=freelance?"Proyek":"Shift";
-        Txt(job+"  /  "+(68+s.Level(j)*31+(freelance?24:0))+"k",21,mint);
+        Txt(job+"  /  "+s.Wage(j,freelance)+"k",21,mint);
         Btn("Aktif   /   Mainkan tugas",()=>Begin(j,freelance,false),true);
         Btn("Otomatis   /   "+chance+"% berhasil",()=>Begin(j,freelance,true));
     }
@@ -65,8 +76,8 @@ public partial class CityGame {
         Btn("Mulai tugas",StartTask,true);
     }
     void StartTask(){
-        int j=profession;step=correct=0;rounds=3+s.Level(j);
-        startTime=Time.unscaledTime;deadline=startTime+33-s.Level(j)*3+s.prep[j]*9+(s.furniture[8+j]>0?5:0)-(contract?3:0);
+        int j=profession;step=correct=0;rounds=6+s.Level(j);
+        startTime=Time.unscaledTime;deadline=startTime+24-s.Level(j)*2+s.prep[j]*9+(s.furniture[8+j]>0?5:0)-(contract?3:0);
         Sheet(Jobs[j],null,true);mini=true;
         timer=Txt("",19,mint);prompt=Txt("",21);
         var w=words[j];
@@ -94,10 +105,11 @@ public partial class CityGame {
             answer=s.Rand(5)*2+2;int a=s.Rand(6)+2;
             prompt.text=step%2==0?"x = "+a+"   •   x + "+(answer+a)+" - "+(2*a)+" = ?":"x = "+(answer/2)+"   •   x × 2 = ?";
         }else if(j==4)prompt.text=goalText[j];
-        else prompt.text="Urutan  /  "+string.Join(" › ",sequence.Skip(step));
+        else prompt.text="Urutan  /  "+string.Join(" › ",sequence.Skip(step).Take(4-step%4));
     }
     void MiniTick(){
         if(Input.GetKeyDown(KeyCode.Escape)||Time.unscaledTime>=deadline){Finish(false);return;}
+        if(profession!=3&&profession!=4&&Time.unscaledTime-startTime>4.1f+s.prep[profession]*1.9f&&step%4!=0)prompt.text="Ingat urutannya • langkah "+(step+1);
         timer.text="Langkah "+(step+1)+" / "+rounds+"    •    Benar "+correct+"    •    "+Mathf.CeilToInt(deadline-Time.unscaledTime)+" dtk";
         if(profession==4){phase=Mathf.PingPong((Time.unscaledTime-startTime)*(.69f+.16f*step),1);slider.style.left=474*phase;}
     }
@@ -112,6 +124,7 @@ public partial class CityGame {
             l.style.unityTextAlign=TextAnchor.MiddleCenter;
         }
         if(++step>=rounds){Finish(correct>=rounds-1);return;}
+        if(step%4==0&&profession!=4)startTime=Time.unscaledTime;
         NextQuestion();
     }
     void Finish(bool ok){

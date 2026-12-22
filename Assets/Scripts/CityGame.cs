@@ -59,7 +59,7 @@ public partial class CityGame:MonoBehaviour {
     string ink="202339",mint="80E8CD",cream="FFF2D8",muted="B5C3DF",slate="353958";
     bool menu=true,editing,running,epilogue;
     float noteUntil,sim,elapsed,steps,mouseX,nextHud;
-    int closest,npc,target=1,lookId=-1,joyId=-1;
+    int closest,npc,target=0,lookId=-1,joyId=-1;
     Vector2 origin,joy;
     float Scale=>Mathf.Min(Screen.safeArea.height/720,Screen.safeArea.width/1160);
     void Start(){
@@ -79,6 +79,7 @@ public partial class CityGame:MonoBehaviour {
     }
     void Update(){
         if(paused)return;
+        if(movingItem>=0){EditPlacement();return;}
         float scale=Mathf.Max(.16f,Scale);
         if(Math.Abs(settings.scale-scale)>.001f)settings.scale=scale;
         var safe=Screen.safeArea;
@@ -103,7 +104,7 @@ public partial class CityGame:MonoBehaviour {
             }
             if(t.fingerId==joyId)joy=Vector2.ClampMagnitude((t.position-origin)/(62*scale),1);
             if(t.fingerId==lookId){
-                s.yaw+=t.deltaPosition.x*.21f/scale;world.pitch=Mathf.Clamp(world.pitch-t.deltaPosition.y*.14f/scale,2,37);
+                s.yaw+=t.deltaPosition.x*s.sensitivity*.21f/scale;world.pitch=Mathf.Clamp(world.pitch-t.deltaPosition.y*s.sensitivity*.14f/scale,-28,60);
             }
             if(t.phase==TouchPhase.Canceled||t.phase==TouchPhase.Ended){
                 if(t.fingerId==joyId){joyId=-1;joy=Vector2.zero;}if(t.fingerId==lookId)lookId=-1;
@@ -114,8 +115,8 @@ public partial class CityGame:MonoBehaviour {
         input=Vector2.ClampMagnitude(input+joy,1);bool fast=running||Input.GetKey(KeyCode.LeftShift);
         world.Tick(input,fast,false,false);
         if(input.sqrMagnitude>.05f&&(steps+=Time.deltaTime)>(fast?.245f:.44f)){steps=0;Sound("Step");}
-        sim+=Time.deltaTime;elapsed+=Time.deltaTime;
-        if(sim>=1){s.Time(1);if(fast&&input.sqrMagnitude>.1f&&s.minute%5==0)s.Change(0,0,-1);sim=0;Sync();}
+        sim+=2*Time.deltaTime;elapsed+=Time.deltaTime;
+        if(sim>=1){s.Time(1);if(fast&&input.sqrMagnitude>.1f&&s.minute%5==0)s.Change(0,0,-1);sim-=1;Sync();Risk();}
         if(elapsed>=20){Save();elapsed=0;}
         if(Time.unscaledTime>=nextHud){Info();nextHud=Time.unscaledTime+.14f;}
         if(Input.GetKeyDown(KeyCode.E)){Info();Act();}
@@ -183,7 +184,7 @@ public partial class CityGame:MonoBehaviour {
     }
     void Replace(){
         Destroy(world.hero.root.gameObject);Destroy(world.town.gameObject);Destroy(world.room.gameObject);
-        if(world.pet)Destroy(world.pet.gameObject);world=new World(s,cam);Sync();target=1;
+        if(world.pet)Destroy(world.pet.gameObject);world=new World(s,cam);Sync();target=0;
     }
     int[] original;
     void CancelEdit(){
@@ -218,9 +219,9 @@ public partial class CityGame:MonoBehaviour {
         Clear();menu=false;editing=false;Sync();Save();
         var h=Panel(page,"1B2039DF");Pos(h,25,21,406,132);Pad(h,15);
         timeLabel=Txt("",21,cream,h);bar=Txt("",18,mint,h);goal=Txt("",17,muted,h);
-        Pos(Btn("Peta",Map,false,page),-176,22,130,60);
-        Pos(Btn("Ponsel",Phone,true,page),-26,22,136,60);
-        Pos(Btn("Kondisi",Needs,false,page),-26,93,136,56);
+        Radar();
+        Pos(Btn("Ponsel",Phone,true,page),-206,22,136,60);
+        Pos(Btn("Kondisi",Needs,false,page),-206,93,136,56);
         var ring=Panel(page,"20233971",78);Pos(ring,54,-47,152,152);stick=Panel(ring,"FFF0DED9",32);Pos(stick,47,47,58,58);
         use=Btn("",Act,true,page);Pos(use,-32,-38,297,75);
         Pos(Btn(running?"Jalan":"Lari",()=>{running=!running;Hud();},false,page),-32,-126,122,61);
@@ -234,13 +235,17 @@ public partial class CityGame:MonoBehaviour {
             }
             for(int i=0;i<s.people.Length;i++)if((world.people[i].root.position-p).sqrMagnitude<3.24f){npc=i;break;}
         }
-        use.text=s.indoors?"Di rumah":world.rooftop?"Atap Senja":closest>=0?Places[closest]:npc>=0?"Sapa "+s.people[npc].name:"Lihat sekitar";
+        UpdateRadar();use.text=s.indoors?(world.shop<0?"Di rumah":world.Hint):world.rooftop?"Atap Senja":closest>=0?Places[closest]:npc>=0?"Sapa "+s.people[npc].name:"Lihat sekitar";
         timeLabel.text="H"+s.day+"   "+s.Clock+"   /   "+Seasons[s.Season]+"   /   "+s.Sky;
         bar.text="Rp "+s.money+"k      Energi "+s.needs[2]+"      Stres "+s.needs[1];
         var delta=World.Spot[target]-p;
+        if(!s.indoors&&!world.rooftop&&delta.magnitude>2.5f){
+            var guide=World.Guide(p,target)-p;
+            if(guide.sqrMagnitude>.2f&&guide.sqrMagnitude<6)delta=guide.normalized*delta.magnitude;
+        }
         var dir=Quaternion.Euler(0,-s.yaw,0)*delta;
         string arrow=new[]{"↑","↗","→","↘","↓","↙","←","↖"}[(Mathf.RoundToInt(Mathf.Atan2(dir.x,dir.z)*4/Mathf.PI)+8)%8];
-        goal.text=s.indoors?Places[10+s.home]:world.rooftop?"Atap Senja":arrow+"   "+Places[target]+"   •   "+Mathf.RoundToInt(delta.magnitude)+" m";
+        goal.text=s.indoors?Places[world.shop>=0?world.shop:s.HomeId]:world.rooftop?"Atap Senja":arrow+"   "+Places[target]+"   •   "+Mathf.RoundToInt(delta.magnitude)+" m";
     }
 }
 

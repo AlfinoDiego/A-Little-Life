@@ -18,13 +18,13 @@ namespace Senja {
 }
 [Serializable] public class Life {
     public const int Version=1;
-    public static readonly string[] Places={"Maison Roti","Kopi Riviera","Mini Mart","Buku Sore","Florista","Studio Mode","Salon Awan","Menara Karya","Taman Luma","Pelabuhan","Kos Sari","Rumah Nusa","Apartemen VIP","Vila VIP","Atap Senja","Gang Melati","Halte Selatan","Studio Lensa","Bistro Pagi"};
+    public static readonly string[] Places={"Maison Roti","Kopi Riviera","Mini Mart","Buku Sore","Florista","Studio Mode","Salon Awan","Menara Karya","Taman Luma","Seaside","Kos Sari","Rumah Nusa","City Apartment VIP","Mansion VIP","Atap Senja","Gang Melati","Halte Selatan","Studio Lensa","Bistro Pagi","Cinema Luma","Opera House","Seaside Apartment","Piazza Aurora"};
     public static readonly string[] Seasons={"Semi","Panas","Gugur","Dingin"}, Festivals={"Pekan bunga","Konser dermaga","Pasar panen","Malam lentera"};
     public static readonly int[] Venue={8,9,2,1}, Office={1,0,7,7,17,17,17};
     public static readonly string[] Jobs={"Barista","Pembuat roti","Desainer grafis","Programmer","Fotografer","Kreator konten","Editor video"};
     public static readonly string[] Ranks={"Pemula","Junior","Profesional","Senior","Pemimpin"};
     public static readonly string[] Items={"Kasur","Lemari","Sofa","Meja makan","Rak buku","Monstera","Lampu","Karpet","Mesin kopi","Oven","Tablet gambar","PC kerja","Kamera","Mikrofon","Monitor","Bantal hewan","Lampion VIP"};
-    public static readonly int[] Costs={80,55,90,70,60,30,40,40,145,170,210,230,210,125,165,45,135}, Rent={50,110,175,245}, Purchase={0,650,1100,1750};
+    public static readonly int[] Costs={950,850,1650,740,580,125,265,380,1450,1700,2600,4250,2700,850,1280,190,575}, Rent={1500,3400,6200,17500,8500}, Purchase={0,5500,12500,45000,19000};
     public static readonly string[] PetNames={"Mochi","Kopi","Ubi"}, Names={"Rani","Arga","Sora","Rio","Nara","Juno","Sinta","Bima","Tara","Aji","Aya","Dani"};
     public static readonly string[] EndTitles={"A Happy Family","Happy Alone","The Dreamer","The Debt Cycle","The Lonely Road","A Peaceful Goodbye","The Life I Chose"};
     public static readonly string[] Stories={
@@ -35,9 +35,52 @@ namespace Senja {
         "Kamu berjalan menyusuri toko yang berganti nama. Ada nomor lama di ponselmu. Di halte, kamu mulai mengetik satu kata. Hai.",
         "Bertahun-tahun kemudian, saat tubuhmu akhirnya lelah, kamu mendengar suara pelabuhan dari balik tirai. Cahaya pagi mengantar perpisahanmu dengan lembut.",
         "Di belakang empat kartu pos ada nama orang-orang yang kamu bantu dan mimpi yang sempat berubah. Tak ada jadwal besok di sana. Hanya tulisan tanganmu sendiri. Aku memilih hidup ini."};
-    public int version=Version, day=1, minute=1120, money=270, bank, debt, arrears, home, rep=50, goodwill=15, credit=65, pet=-1, care=50, business=-1, partner=-1, warnings, fired=-1, hired=-1, seed=816, weather=1, cards, eventDay, gigs, posts, happyDays, tiredDays, debtDays, friendDays, shifts, quality=1, track=-1;
+    public int version=Version, day=1, minute=1120, money=500, bank, debt, arrears, home, rep=50, goodwill=15, credit=65, pet=-1, care=50, business=-1, partner=-1, warnings, fired=-1, hired=-1, seed=816, weather=1, cards, eventDay, gigs, posts, happyDays, tiredDays, debtDays, friendDays, shifts, quality=1, track=-1;
     public int[] style={0,0,0,0,0,0,0,0,0,0,0}, needs={76,12,88,90,58,85}, skill=new int[7], prep=new int[7], furniture=new int[17];
-    public float x=-6.7f,z=-12,yaw, music=.56f, sound=.7f;
+    public int lastShift, lastRisk, snacks, stolen, reported, hunger=85,thirst=80;
+    public List<string> food=new List<string>();
+    public int[] interview=new int[7];
+    public bool Daily(int startDay){
+        if(startDay!=day||!Available||needs[2]<23)return false;
+        lastShift=day;Time(480);
+        Change(0,8,-23,0,6,-5);money+=95;rep=Cap(rep+12);goodwill=Cap(goodwill+4);fired=-1;gigs++;
+        if(gigs==1)Remember("Pertama kali kerja harian");
+        return true;
+    }
+    public bool Report(){
+        if(stolen<=0||reported==lastRisk||day-lastRisk>1)return false;
+        reported=lastRisk;int found=Rand(100)<45?stolen/2:0;money+=found;
+        News(found>0?"Bukti cocok • polisi mengembalikan "+found+"k.":"Laporan dicatat. Belum ada barang ditemukan.");
+        Time(40);return true;
+    }
+    public bool Checkout(string name,int n,int price){
+        if(n<1||n>10||price<1||price>500||food.Count+n>30||!Pay(n*price))return false;
+        for(int i=0;i<n;i++)food.Add(name);
+        snacks=food.Count;Time(3);return true;
+    }
+    public void EatAt(int index){
+        if(index<0||index>=food.Count)return;
+        var n=food[index];bool drink=n.Contains("Kopi")||n.Contains("Latte")||n.Contains("Susu")||n.Contains("Air ");
+        food.RemoveAt(index);snacks=food.Count;
+        Time(12);Change(5,-5,drink?14:24,3);
+        hunger=Cap(hunger+(drink?5:38));thirst=Cap(thirst+(drink?55:4));
+    }
+    public bool locked=true,firstPerson;
+    public float sensitivity=1;
+    public int floor=4,visit=-1;
+    public int[] turn=new int[17];
+    public float[] dx=new float[17],dz=new float[17];
+    public List<string> memories=new List<string>();
+    public int HomeId=>home==4?21:10+home;
+    public bool Available=>day!=lastShift && (day-1)%7<5 && minute>=360 && minute<=960;
+    public int Wage(int j,bool free)=>free?15+Level(j)*7:new[]{165,170,195,235,190,180,200}[j]+Level(j)*50;
+    public void Remember(string t){memories.Insert(0,"H"+day+"   "+t);if(memories.Count>64)memories.RemoveAt(64);}
+    public int Theft(string kind){
+        if(money<100||lastRisk==day)return 0;
+        lastRisk=day; int lost=Math.Min(350,money*(15+Rand(19))/100);money-=lost;stolen=lost;Change(-6,9);
+        News(kind+" • Tunai hilang "+lost+"k. Tabungan aman.");return lost;
+    }
+    public float x=-29.35f,z=-8.36f,yaw=-26, music=.56f, sound=.7f;
     public bool vip, walking, indoors, started;
     public string player="Kirana";
     public Resident[] people=new Resident[12];
@@ -48,7 +91,7 @@ namespace Senja {
         News("Selamat datang di Sudirman. Lowongan pertama tersedia di Kopi Riviera.");
     }
     public int Season=> (day-1)/7%4;
-    public int Due=>Rent[home]+25;
+    public int Due=>Rent[home]+180;
     public int Friends=>people.Count(r=>r.bond>=40);
     public int Level(int j)=>Math.Min(4,skill[j]/4);
     public string Clock=>string.Format("{0:00}.{1:00}",minute/60,minute%60);
@@ -64,6 +107,8 @@ namespace Senja {
         while(m>0){
             int step=Math.Min(60-minute%60,m);minute+=step;m-=step;
             if(minute%60==0){
+                hunger=Cap(hunger-3);thirst=Cap(thirst-4);
+                if(hunger<12||thirst<12)Change(0,1,-2,needs[3]>18?-1:0);
                 Change(needs[1]>=80?-2:0,needs[2]<8?2:0,-1,needs[5]<10||needs[2]==0?-1:0,-1,-1);
                 if(minute%360==0)weather=Rand(5)<2?1:Rand(4)==0?2:0;
             }
@@ -78,16 +123,17 @@ namespace Senja {
         day++;
         if(day%7==0)News(Festivals[Season]+" hari ini di "+Places[Venue[Season]]+".");
         if(day%7==1)News("Musim "+Seasons[Season]+" tiba. Festival di hari ketujuh.");
-        if((day-1)%3==0){
+        if(!locked && !indoors && Rand(100)<13)Theft("Kemalingan saat rumah tidak terkunci");
+        if((day-1)%30==0){
             int bill=Due;
             if(arrears>0){bill+=10;credit=Cap(credit-8);}
-            int paid=Math.Min(money,bill);money-=paid;arrears+=bill-paid;
+            int paid=Math.Min(money,bill);money-=paid;int transfer=Math.Min(bank,bill-paid);bank-=transfer;paid+=transfer;arrears+=bill-paid;
             News("Sewa, listrik & internet "+bill+"k. Tunggakan "+arrears+"k.");
             if(paid<bill)Change(-4,9);else credit=Cap(credit+4);
         }
         if(debt>0)debt+=(debt+49)/50;
-        if(arrears>360 && home>0){home=0;News("Kontrak berakhir. Kamu kembali ke kos.");}
-        if(debt+arrears>750 && credit>0){credit=0;business=-1;News("Insolvensi. Usaha ditutup. Pulihkan kredit lewat pembayaran dan kerja harian.");}
+        if(arrears>3400 && home>0){home=0;News("Kontrak berakhir. Kamu kembali ke kos.");}
+        if(debt+arrears>5100 && credit>0){credit=0;business=-1;News("Insolvensi. Usaha ditutup. Pulihkan kredit lewat pembayaran dan kerja harian.");}
         if(business>=0){int income=Rand(94)-22+Level(business)*7;money+=income;News("Usaha "+Jobs[business]+" hari ini "+income+"k.");}
         if(Rand(8)==0){money-=30;News("Perbaikan pipa mendadak 30k.");}
         if(money<0){arrears-=money;money=0;}
@@ -114,16 +160,19 @@ namespace Senja {
     public bool Pay(int cost){if(money<cost)return false;money-=cost;return true;}
     public int Chance(int j,bool freelance){
         int difficulty=Level(j)*9+(freelance?13:0);
-        return Math.Min(96,Math.Max(9,46+Math.Min(20,skill[j])*3+prep[j]*14+(furniture[8+j]>0?10:0)
+        return Math.Min(96,Math.Max(9,33+Math.Min(20,skill[j])*3+prep[j]*14+(furniture[8+j]>0?10:0)
             +needs[2]/5+needs[3]/10-needs[1]/4+rep/8-difficulty-(minute>1200?14:0)));
     }
     public string Work(int j,bool freelance,bool success){
+        if(needs[2]<23||needs[3]<10)return "Perlu istirahat.";
+        if(!freelance&&!Available)return "Shift tidak tersedia.";
+        if(!freelance)lastShift=day;
         int tier=Level(j);
-        prep[j]=0;shifts++;Time(freelance?150:240);Change(success?5:-5,success?8:17,-23,-2,3,-7);
+        prep[j]=0;shifts++;Time(freelance?120:480);Change(success?5:-5,success?8:17,-23,-2,3,-7);
         string result;
         if(success){
-            skill[j]++;rep=Cap(rep+5);warnings=Math.Max(0,warnings-1);
-            int income=68+31*tier+(freelance?24:0);
+            int income=Wage(j,freelance);skill[j]++;rep=Cap(rep+5);warnings=Math.Max(0,warnings-1);
+            if(shifts==1)Remember("Upah pertama sebagai "+Jobs[j]);
             money+=income;result="Pesanan tuntas. +"+income+"k";
             if(Level(j)>tier){result+=" • Naik ke "+Ranks[Level(j)];News(player+" naik tingkat di bidang "+Jobs[j]+".");}
         }else{
@@ -160,10 +209,18 @@ namespace Senja {
         return 1;
     }
     public bool Valid(){
+        if(turn==null||turn.Length!=17)turn=new int[17];
+        if(dx==null||dx.Length!=17)dx=new float[17];
+        if(dz==null||dz.Length!=17)dz=new float[17];
+        if(memories==null)memories=new List<string>();
+        if(food==null)food=new List<string>();
+        if(interview==null||interview.Length!=7)interview=new int[7];
+        if(floor<3||floor>12)floor=4;
+        if(!(sensitivity>=.5f&&sensitivity<=2))sensitivity=1;
         if(version!=Version||day<1||minute<0||minute>=1440||people?.Length!=12||needs?.Length!=6||style?.Length!=11||
-           furniture?.Length!=17||skill?.Length!=7||prep?.Length!=7||home<0||home>3||quality<0||quality>2||
+           furniture?.Length!=17||skill?.Length!=7||prep?.Length!=7||home<0||home>4||quality<0||quality>2||
            pet< -1||pet>2||partner< -1||partner>=12||track< -1||track>7||hired< -1||hired>=7||
-           news==null||feed==null||seed<1||float.IsNaN(x)||float.IsNaN(z)||Math.Abs(x)>25||Math.Abs(z)>42)return false;
+           news==null||feed==null||seed<1||float.IsNaN(x)||float.IsNaN(z)||Math.Abs(x)>60||Math.Abs(z)>56)return false;
         int[] limits={2,5,3,5,2,4,3,7,4,3,4};
         for(int i=0;i<style.Length;i++)if(style[i]<0||style[i]>=limits[i])return false;
         return people.All(r=>r!=null&&r.job>=0&&r.job<7&&r.house>=10&&r.house<14&&r.couple>=-1&&r.couple<12&&r.stage>=0&&r.stage<=3)
